@@ -1,0 +1,90 @@
+version: "3.8"
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:latest
+    container_name: elasticsearch
+    environment:
+      - node.name=es01
+      - cluster.name=es-docker-cluster
+      - discovery.type=single-node
+
+      # Security
+      - xpack.security.enabled=true
+      - xpack.security.http.ssl.enabled=true
+      - xpack.security.http.ssl.keystore.path=certs/http.p12
+
+      # 🔐 HARD-CODED ELASTIC PASSWORD
+      - ELASTIC_PASSWORD=ElasticPassw0rd!
+
+      # Networking (bind to host IP via 0.0.0.0)
+      - network.host=0.0.0.0
+      - http.host=0.0.0.0
+      - http.port=9200
+
+      # Java Heap (6GB memory → 3GB heap)
+      - ES_JAVA_OPTS=-Xms3g -Xmx3g
+
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+      - es-config:/usr/share/elasticsearch/config
+      - es-logs:/usr/share/elasticsearch/logs
+      - es-certs:/usr/share/elasticsearch/config/certs
+
+    ports:
+      - "9200:9200"
+
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:latest
+    container_name: kibana
+    depends_on:
+      - elasticsearch
+
+    environment:
+      # Internal name only
+      - SERVER_NAME=kibana
+      - SERVER_HOST=0.0.0.0
+
+      # 🔐 Use same hard-coded password
+      - ELASTICSEARCH_USERNAME=elastic
+      - ELASTICSEARCH_PASSWORD=ElasticPassw0rd!
+
+      # Internal Docker DNS → use service name
+      - ELASTICSEARCH_HOSTS=["https://elasticsearch:9200"]
+
+      # SSL trust (CA signed Elasticsearch cert)
+      - ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES=/usr/share/kibana/config/certs/ca.crt
+
+      # Kibana HTTPS
+      - SERVER_SSL_ENABLED=true
+      - SERVER_SSL_KEY=/usr/share/kibana/config/certs/kibana.key
+      - SERVER_SSL_CERTIFICATE=/usr/share/kibana/config/certs/kibana.crt
+
+      # 🔗 Public URL (your host IP)
+      - SERVER_PUBLICBASEURL=https://10.0.0.67:5601
+
+    volumes:
+      - kibana-data:/usr/share/kibana/data
+      - kibana-config:/usr/share/kibana/config
+      - kibana-certs:/usr/share/kibana/config/certs
+
+    ports:
+      - "5601:5601"
+
+    restart: unless-stopped
+
+volumes:
+  es-data:
+  es-config:
+  es-logs:
+  es-certs:
+  kibana-data:
+  kibana-config:
+  kibana-certs:
